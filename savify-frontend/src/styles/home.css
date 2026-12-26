@@ -1,0 +1,201 @@
+* { box-sizing: border-box; }
+
+.app-container {
+  min-height: 100vh;
+  background: linear-gradient(135deg, #FDF8F3 0%, #F5EDE3 50%, #EDE3D8 100%);
+  position: relative;
+  overflow-x: hidden;
+  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.app-container::before {
+  content: '';
+  position: fixed;
+  top: -50%; left: -50%;
+  width: 200%; height: 200%;
+  background:
+    radial-gradient(circle at 20% 30%, rgba(193,64,61,0.07) 0%, transparent 50%),
+    radial-gradient(circle at 80% 70%, rgba(90,122,107,0.07) 0%, transparent 50%);
+  animation: breathe 20s ease-in-out infinite;
+  z-index: 0; pointer-events: none;
+}
+
+@keyframes breathe {
+  0%,100% { transform: scale(1) rotate(0deg); }
+  50%  { transform: scale(1.08) rotate(4deg); }
+}
+
+.font-display { font-family: 'Crimson Pro', serif; }
+.font-body    { font-family: 'Outfit', sans-serif; }
+
+/* Cards */
+.organic-card {
+  background: rgba(255,255,255,0.72);
+  backdrop-filter: blur(20px);
+  border-radius: 36px;
+  padding: 2.5rem;
+  border: 2px solid rgba(255,255,255,0.85);
+  box-shadow: 0 16px 50px rgba(47,69,56,0.08);
+  transition: transform 0.45s cubic-bezier(0.4,0,0.2,1),
+              box-shadow 0.45s cubic-bezier(0.4,0,0.2,1);
+}
+.organic-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 28px 70px rgba(47,69,56,0.12);
+}
+
+.broadcast-card {
+  background: linear-gradient(135deg, var(--crimson) 0%, #A63634 100%);
+  border-radius: 42px;
+  padding: 3rem;
+  position: relative; overflow: hidden;
+  box-shadow: 0 22px 60px rgba(193,64,61,0.28);
+  transition: transform 0.45s, box-shadow 0.45s;
+}
+.broadcast-card:hover {
+  transform: translateY(-6px);
+  box-shadow: 0 32px 80px rgba(193,64,61,0.38);
+}
+
+.cta-button {
+  background: var(--cream); color: var(--crimson);
+  padding: 1.1rem 2.25rem; border-radius: 22px;
+  font-weight: 800; display: inline-flex; align-items: center; gap: 0.65rem;
+  box-shadow: 0 8px 25px rgba(0,0,0,0.18);
+  transition: all 0.35s; border: none; cursor: pointer; text-transform: uppercase;
+  letter-spacing: 0.05em; font-size: 0.85rem;
+}
+.cta-button:hover { transform: translateY(-3px) scale(1.02); }
+
+/* Notification card */
+.notif-card {
+  display: flex; gap: 1rem; align-items: flex-start;
+  background: rgba(255,255,255,0.85);
+  backdrop-filter: blur(16px);
+  border-radius: 24px;
+  padding: 1.25rem 1.5rem;
+  border: 2px solid rgba(255,255,255,0.9);
+  box-shadow: 0 8px 28px rgba(47,69,56,0.07);
+  transition: all 0.35s;
+}
+.notif-card:hover {
+  transform: translateX(4px);
+  box-shadow: 0 12px 40px rgba(47,69,56,0.12);
+  border-color: rgba(193,64,61,0.15);
+}
+
+/* Connection pill */
+.conn-pill {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  padding: 0.45rem 1rem; border-radius: 50px;
+  font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em;
+  transition: all 0.4s;
+}
+.conn-pill.live {
+  background: rgba(90,122,107,0.12);
+  color: var(--sage);
+  border: 2px solid rgba(90,122,107,0.25);
+}
+.conn-pill.offline {
+  background: rgba(193,64,61,0.08);
+  color: var(--crimson);
+  border: 2px solid rgba(193,64,61,0.2);
+}
+.live-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--sage);
+  box-shadow: 0 0 0 0 rgba(90,122,107,0.4);
+  animation: pulse-dot 1.5s ease-in-out infinite;
+}
+@keyframes pulse-dot {
+  0%  { box-shadow: 0 0 0 0 rgba(90,122,107,0.5); }
+  70% { box-shadow: 0 0 0 7px rgba(90,122,107,0); }
+  100%{ box-shadow: 0 0 0 0 rgba(90,122,107,0); }
+}
+
+/* Nav */
+nav {
+  position: sticky; top: 0; z-index: 50;
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 1.25rem 2.5rem;
+  backdrop-filter: blur(30px);
+  background: rgba(253,248,243,0.82);
+  border-bottom: 2px solid rgba(255,255,255,0.5);
+  box-shadow: 0 4px 24px rgba(47,69,56,0.05);
+}
+.logo-container {
+  display: flex; align-items: center; gap: 0.65rem;
+  cursor: pointer; transition: transform 0.3s;
+}
+.logo-container:hover { transform: translateY(-2px); }
+.app-container .logo-icon {
+  background: var(--crimson); padding: 0.55rem; border-radius: 16px;
+  transform: rotate(3deg); box-shadow: 0 5px 18px rgba(193,64,61,0.28);
+  transition: all 0.3s;
+}
+.app-container .logo-icon:hover { transform: rotate(-4deg) scale(1.06); }
+.app-container .logo-text {
+  font-family: 'Crimson Pro', serif; font-size: 1.7rem;
+  font-weight: 800; color: var(--crimson); text-transform: uppercase;
+}
+.nav-user {
+  display: flex; align-items: center; gap: 0.9rem;
+  padding-left: 1.25rem; border-left: 2px solid rgba(90,122,107,0.18);
+}
+.nav-user-name { font-size: 0.88rem; font-weight: 700; color: var(--forest); }
+.nav-button {
+  padding: 0.75rem 1rem; background: rgba(255,255,255,0.9); color: var(--sage);
+  border-radius: 16px; border: 2px solid rgba(90,122,107,0.1); font-weight: 700;
+  transition: all 0.3s; display: flex; align-items: center; cursor: pointer; gap: 0.4rem;
+}
+.nav-button:hover { background: white; color: var(--crimson); transform: translateY(-2px); }
+.signin-button {
+  background: var(--forest); color: var(--cream);
+  padding: 0.9rem 1.9rem; border-radius: 18px; font-weight: 800;
+  border: none; cursor: pointer; transition: all 0.3s; text-transform: uppercase;
+}
+.signin-button:hover { background: var(--crimson); transform: translateY(-2px); }
+
+main {
+  max-width: 1300px; margin: 0 auto;
+  padding: 3rem 2rem 8rem;
+  position: relative; z-index: 1;
+}
+
+/* Urgency badge */
+.urgency-badge {
+  display: inline-block; padding: 0.3rem 0.8rem; border-radius: 12px;
+  font-size: 0.65rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em;
+  border: 2px solid;
+}
+
+/* Empty state */
+.empty-feed {
+  background: rgba(255,255,255,0.45);
+  backdrop-filter: blur(18px);
+  border-radius: 40px; padding: 4rem 2rem;
+  border: 3px dashed rgba(90,122,107,0.2);
+  text-align: center;
+}
+
+/* Availability toggle */
+.avail-track {
+  width: 60px; height: 34px; border-radius: 17px;
+  display: flex; align-items: center; padding: 3px;
+  transition: background 0.4s cubic-bezier(0.4,0,0.2,1);
+  cursor: pointer; border: none; outline: none;
+}
+.avail-thumb {
+  width: 28px; height: 28px; border-radius: 50%;
+  background: white;
+  box-shadow: 0 3px 10px rgba(0,0,0,0.2);
+  transition: transform 0.4s cubic-bezier(0.4,0,0.2,1);
+}
+
+@media (max-width: 768px) {
+  nav { padding: 1rem 1.25rem; }
+  main { padding: 2rem 1.25rem 6rem; }
+  .logo-text { font-size: 1.45rem; }
+  .nav-user-name { display: none; }
+  .organic-card { padding: 1.75rem; }
+}
