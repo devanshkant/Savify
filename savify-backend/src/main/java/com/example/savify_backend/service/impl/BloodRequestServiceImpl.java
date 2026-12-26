@@ -7,6 +7,7 @@ import com.example.savify_backend.entities.User;
 import com.example.savify_backend.repository.BloodRequestRepository;
 import com.example.savify_backend.repository.UserRepository;
 import com.example.savify_backend.service.BloodRequestService;
+import com.example.savify_backend.service.NotificationService;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
@@ -32,12 +33,16 @@ public class BloodRequestServiceImpl implements BloodRequestService {
     }
     private final BloodRequestRepository bloodRequestRepository;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
     private final GeometryFactory geometryFactory =
             new GeometryFactory(new PrecisionModel(), 4326);
 
-    public BloodRequestServiceImpl(BloodRequestRepository bloodRequestRepository, UserRepository userRepository) {
+    public BloodRequestServiceImpl(BloodRequestRepository bloodRequestRepository,
+                                   UserRepository userRepository,
+                                   NotificationService notificationService) {
         this.bloodRequestRepository = bloodRequestRepository;
         this.userRepository = userRepository;
+        this.notificationService = notificationService;
     }
     @Override
     public BloodRequest createBloodRequest(BloodRequestDto request) {
@@ -74,6 +79,10 @@ public class BloodRequestServiceImpl implements BloodRequestService {
             System.out.println("Donor Name: " + donor.getName() + " | Email: " + donor.getEmail());
         }
         System.out.println("========================================");
+
+        // Trigger real-time WebSocket alert (and future email alerts) to matched donors
+        notificationService.notifyDonors(matchedDonors, savedRequest);
+
         return savedRequest;
     }
 }

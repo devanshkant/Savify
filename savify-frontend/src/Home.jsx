@@ -1,806 +1,388 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  Heart, Plus, Droplets, Hospital, Search, Share2, Activity, Users,
-  ShieldCheck, PlusCircle, History, Bell, LogOut, MapPin, Loader2, RefreshCcw, X, BellRing,
-  Clock, AlertCircle, CheckCircle, Navigation, Calendar, Trash2
+  Heart, Plus, Droplets, Hospital, Activity, Users,
+  PlusCircle, Bell, LogOut, MapPin, Loader2, X, BellRing,
+  Clock, AlertCircle, CheckCircle, Wifi, WifiOff, Trash2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
+import api from './api/axios';
+import useWebSocket from './hooks/useWebSocket';
+import './styles/home.css';
+import { BLOOD_GROUP_ENUM_TO_LABEL } from './constants/bloodGroups';
 
-// Blood group enum name → display label
-const BLOOD_GROUP_ENUM_TO_LABEL = {
-  A_POSITIVE: 'A+', A_NEGATIVE: 'A-',
-  B_POSITIVE: 'B+', B_NEGATIVE: 'B-',
-  AB_POSITIVE: 'AB+', AB_NEGATIVE: 'AB-',
-  O_POSITIVE: 'O+', O_NEGATIVE: 'O-',
+const URGENCY_COLOR = {
+  HIGH: { bg: 'rgba(193,64,61,0.12)', text: '#C1403D', border: 'rgba(193,64,61,0.3)', label: 'CRITICAL' },
+  MEDIUM: { bg: 'rgba(224,120,86,0.12)', text: '#E07856', border: 'rgba(224,120,86,0.3)', label: 'URGENT' },
+  LOW: { bg: 'rgba(90,122,107,0.12)', text: '#5A7A6B', border: 'rgba(90,122,107,0.3)', label: 'STANDARD' },
 };
 
+// ── NotificationCard ─────────────────────────────────────────────────────────
+const NotificationCard = ({ notif, onDismiss }) => {
+  const bloodLabel = BLOOD_GROUP_ENUM_TO_LABEL[notif.bloodType] || notif.bloodType;
+  const urgency = URGENCY_COLOR[notif.urgency] || URGENCY_COLOR.MEDIUM;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timerId = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timerId);
+  }, []);
+  const timeAgo = notif.receivedAt ? Math.max(0, Math.floor((now - new Date(notif.receivedAt)) / 1000)) : 0;
+  const timeLabel = timeAgo < 60 ? `${timeAgo}s ago` : `${Math.floor(timeAgo / 60)}m ago`;
+
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, x: -30, scale: 0.96 }}
+      animate={{ opacity: 1, x: 0, scale: 1 }}
+      exit={{ opacity: 0, x: 30, scale: 0.96 }}
+      transition={{ type: 'spring', stiffness: 300, damping: 28 }}
+      className="notif-card"
+    >
+      {/* Blood type badge */}
+      <div style={{
+        minWidth: 56, height: 56, borderRadius: 18,
+        background: `linear-gradient(135deg, var(--crimson), var(--terracotta))`,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        boxShadow: '0 8px 24px rgba(193,64,61,0.28)',
+        flexShrink: 0
+      }}>
+        <span style={{
+          fontFamily: "'Crimson Pro', serif", fontSize: '1.4rem',
+          fontWeight: 800, color: 'white'
+        }}>{bloodLabel}</span>
+      </div>
+
+      {/* Content */}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.35rem', flexWrap: 'wrap' }}>
+          <span style={{
+            fontFamily: "'Crimson Pro', serif", fontWeight: 800,
+            fontSize: '1.05rem', color: 'var(--forest)', whiteSpace: 'nowrap',
+            overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '220px'
+          }}>{notif.hospitalName}</span>
+          <span className="urgency-badge" style={{
+            background: urgency.bg, color: urgency.text, borderColor: urgency.border
+          }}>{urgency.label}</span>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.25rem' }}>
+          <Droplets size={13} style={{ color: 'var(--crimson)', flexShrink: 0 }} />
+          <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--forest)' }}>
+            {notif.unitsRequired} unit{notif.unitsRequired !== 1 ? 's' : ''} of {bloodLabel} needed
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+          <MapPin size={12} style={{ color: 'var(--sage)', flexShrink: 0 }} />
+          <span style={{ fontSize: '0.75rem', color: 'var(--sage)', fontWeight: 600 }}>
+            {notif.address}
+          </span>
+        </div>
+      </div>
+
+      {/* Right side: time + dismiss */}
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.5rem', flexShrink: 0 }}>
+        <span style={{ fontSize: '0.65rem', fontWeight: 700, color: 'var(--sage)', opacity: 0.6, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+          {timeLabel}
+        </span>
+        <button
+          onClick={() => onDismiss(notif.requestId)}
+          style={{
+            background: 'none', border: 'none', cursor: 'pointer',
+            color: 'var(--sage)', opacity: 0.4, padding: '2px',
+            transition: 'opacity 0.2s', borderRadius: 8,
+          }}
+          onMouseEnter={e => e.currentTarget.style.opacity = '1'}
+          onMouseLeave={e => e.currentTarget.style.opacity = '0.4'}
+          title="Dismiss"
+        >
+          <X size={16} />
+        </button>
+      </div>
+    </motion.div>
+  );
+};
+
+// ── DonorView ────────────────────────────────────────────────────────────────
+const DonorView = ({ isAvailable, availabilityLoading, onToggle, userId }) => {
+  const { notifications, connected, dismiss, clearAll } = useWebSocket();
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.75, ease: 'easeOut' }}
+      style={{ display: 'flex', flexDirection: 'column', gap: '3rem' }}
+    >
+      {/* Hero + availability */}
+      <section style={{ textAlign: 'center' }}>
+        <motion.div
+          initial={{ scale: 0.92, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ delay: 0.2, duration: 0.9, ease: 'easeOut' }}
+        >
+          <h1 className="font-display" style={{ margin: 0 }}>
+            <span style={{ display: 'block', fontSize: 'clamp(3rem, 8vw, 6rem)', fontWeight: 800, color: 'var(--forest)', lineHeight: 0.95, marginBottom: '0.25rem' }}>
+              Find Someone to
+            </span>
+            <span style={{ display: 'block', fontSize: 'clamp(3rem, 8vw, 6rem)', fontWeight: 800, color: 'var(--crimson)', lineHeight: 0.95, marginBottom: '1.5rem' }}>
+              Save Today
+            </span>
+          </h1>
+          <div style={{
+            width: 120, height: 5,
+            background: 'linear-gradient(90deg, var(--crimson), var(--terracotta), var(--sage))',
+            borderRadius: 10, margin: '0 auto'
+          }} />
+        </motion.div>
+
+        {/* Stat + availability row */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.5, duration: 0.8 }}
+          style={{ display: 'flex', justifyContent: 'center', gap: '1.5rem', flexWrap: 'wrap', marginTop: '2.5rem' }}
+        >
+          {/* Availability toggle card */}
+          <div className="organic-card" style={{ textAlign: 'center', minWidth: 200 }}>
+            <div style={{ fontSize: '0.65rem', fontWeight: 800, color: 'var(--sage)', opacity: 0.6, textTransform: 'uppercase', letterSpacing: '0.2em', marginBottom: '1rem' }}>
+              Availability
+            </div>
+            <button
+              type="button"
+              onClick={onToggle}
+              disabled={availabilityLoading || !userId}
+              className="avail-track"
+              style={{
+                background: isAvailable
+                  ? 'linear-gradient(135deg, var(--sage), #4CAF50)'
+                  : '#D1C9C0',
+                margin: '0 auto',
+                display: 'flex',
+              }}
+            >
+              <div
+                className="avail-thumb"
+                style={{ transform: isAvailable ? 'translateX(26px)' : 'translateX(0)' }}
+              />
+            </button>
+            {availabilityLoading && <Loader2 size={14} style={{ color: 'var(--sage)', animation: 'spin 1s linear infinite', marginTop: '0.5rem' }} />}
+            <span style={{
+              fontSize: '0.7rem', fontWeight: 800, marginTop: '0.75rem', display: 'block',
+              letterSpacing: '0.12em', textTransform: 'uppercase',
+              color: isAvailable ? 'var(--sage)' : '#A89E94'
+            }}>
+              {isAvailable ? '✓ Ready to Help' : 'Offline'}
+            </span>
+          </div>
+        </motion.div>
+      </section>
+
+      {/* Emergency Feed */}
+      <section id="feed">
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.7, duration: 0.8 }}
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}
+        >
+          <div>
+            <h2 className="font-display" style={{ fontSize: '2.5rem', fontWeight: 800, color: 'var(--forest)', marginBottom: '0.35rem' }}>
+              Emergency Feed
+            </h2>
+            <p style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--sage)', textTransform: 'uppercase', letterSpacing: '0.12em', display: 'flex', alignItems: 'center', gap: '0.5rem', opacity: 0.8 }}>
+              <MapPin size={13} style={{ color: 'var(--terracotta)' }} />
+              Real-time alerts from hospitals within 5 km
+            </p>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            {/* WebSocket connection status */}
+            <span className={`conn-pill ${connected ? 'live' : 'offline'}`}>
+              {connected
+                ? <><div className="live-dot" /><Wifi size={12} />Live</>
+                : <><WifiOff size={12} />Offline</>
+              }
+            </span>
+
+            {notifications.length > 0 && (
+              <button
+                onClick={clearAll}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: '0.4rem',
+                  background: 'rgba(193,64,61,0.08)', color: 'var(--crimson)',
+                  border: '2px solid rgba(193,64,61,0.2)', borderRadius: 16,
+                  padding: '0.45rem 0.9rem', fontSize: '0.7rem', fontWeight: 800,
+                  textTransform: 'uppercase', letterSpacing: '0.08em', cursor: 'pointer',
+                  transition: 'all 0.3s'
+                }}
+                onMouseEnter={e => { e.currentTarget.style.background = 'rgba(193,64,61,0.15)'; }}
+                onMouseLeave={e => { e.currentTarget.style.background = 'rgba(193,64,61,0.08)'; }}
+              >
+                <Trash2 size={13} /> Clear all
+              </button>
+            )}
+          </div>
+        </motion.div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+          <AnimatePresence mode="popLayout">
+            {notifications.length === 0 ? (
+              <motion.div
+                key="empty"
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.5 }}
+                className="empty-feed"
+              >
+                <div style={{ position: 'relative', display: 'inline-block', marginBottom: '1.25rem' }}>
+                  <Droplets style={{ color: 'rgba(90,122,107,0.2)' }} size={64} />
+                  <div style={{ position: 'absolute', inset: 0, background: 'rgba(90,122,107,0.06)', borderRadius: '50%', filter: 'blur(16px)' }} />
+                </div>
+                <p style={{ fontWeight: 600, color: 'rgba(90,122,107,0.65)', fontSize: '1rem', fontStyle: 'italic' }}>
+                  {connected
+                    ? 'Listening for emergency alerts… You\'ll be notified the moment a hospital near you needs help.'
+                    : 'Connecting to live feed…'}
+                </p>
+                <p style={{ color: 'rgba(90,122,107,0.45)', fontSize: '0.85rem', marginTop: '0.5rem' }}>
+                  Toggle availability above to be matched with requests.
+                </p>
+              </motion.div>
+            ) : (
+              notifications.map(n => (
+                <NotificationCard key={`${n.requestId}-${n.receivedAt}`} notif={n} onDismiss={dismiss} />
+              ))
+            )}
+          </AnimatePresence>
+        </div>
+      </section>
+    </motion.div>
+  );
+};
+
+// ── HospitalView ─────────────────────────────────────────────────────────────
+const HospitalView = ({ navigate }) => (
+  <motion.div
+    initial={{ opacity: 0, y: 20 }}
+    animate={{ opacity: 1, y: 0 }}
+    transition={{ duration: 0.75 }}
+    style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}
+  >
+    {/* Broadcast card + stat grid */}
+    <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.5rem' }}>
+      <motion.div
+        initial={{ opacity: 0, x: -20 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ delay: 0.2, duration: 0.75 }}
+        className="broadcast-card"
+        style={{ gridColumn: 'span 2' }}
+      >
+        <div style={{ position: 'relative', zIndex: 1 }}>
+          <h2 className="font-display" style={{ fontSize: '3rem', fontWeight: 800, marginBottom: '0.75rem', color: 'var(--cream)' }}>
+            Broadcast Need
+          </h2>
+          <p style={{ color: 'rgba(253,248,243,0.8)', marginBottom: '2rem', fontSize: '1.05rem', fontWeight: 500, maxWidth: 380, lineHeight: 1.6 }}>
+            Instantly alert all available donors within 5 km — WebSocket push the moment you submit.
+          </p>
+          <button onClick={() => navigate('/bloodForm')} className="cta-button">
+            <PlusCircle size={22} />
+            Create Emergency Alert
+          </button>
+        </div>
+        <div style={{ position: 'absolute', right: -60, bottom: -60, opacity: 0.15 }}>
+          <Droplets size={320} style={{ color: 'var(--cream)', transform: 'rotate(12deg)' }} />
+        </div>
+      </motion.div>
+
+      <motion.div
+        initial={{ opacity: 0, x: 20 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ delay: 0.35, duration: 0.75 }}
+        className="organic-card"
+        style={{ textAlign: 'center' }}
+      >
+        <div style={{ marginBottom: '1rem', padding: '0.875rem', background: 'linear-gradient(135deg, #fff, #F5F0EA)', borderRadius: 18, display: 'inline-block' }}>
+          <Users style={{ color: 'var(--sage)' }} size={26} />
+        </div>
+        <div className="font-display" style={{ fontSize: '3rem', fontWeight: 800, color: 'var(--forest)', lineHeight: 1 }}>—</div>
+        <div style={{ fontSize: '0.65rem', fontWeight: 800, color: 'rgba(90,122,107,0.6)', textTransform: 'uppercase', letterSpacing: '0.22em', marginTop: '0.5rem' }}>Accepted Donors</div>
+        <div style={{ fontSize: '0.75rem', color: 'rgba(90,122,107,0.45)', marginTop: '0.35rem' }}>
+          (Requires donor-acceptance API)
+        </div>
+      </motion.div>
+    </section>
+
+    {/* My Blood Requests */}
+    <motion.section
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.5, duration: 0.75 }}
+      className="organic-card"
+    >
+      <h3 className="font-display" style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--forest)', marginBottom: '1.5rem' }}>
+        My Blood Requests
+      </h3>
+      <div className="empty-feed">
+        <Droplets style={{ color: 'rgba(90,122,107,0.2)', marginBottom: '1rem' }} size={44} />
+        <p style={{ fontWeight: 600, color: 'rgba(90,122,107,0.6)' }}>Request history coming soon.</p>
+        <p style={{ fontSize: '0.85rem', marginTop: '0.4rem', color: 'rgba(90,122,107,0.45)' }}>
+          Your submitted requests are saved in the database — a history endpoint is planned for a future phase.
+        </p>
+      </div>
+    </motion.section>
+  </motion.div>
+);
+
+// ── Root component ────────────────────────────────────────────────────────────
 const RescueBlood = () => {
   const apiUrl = import.meta.env.VITE_API_URL;
-
   const navigate = useNavigate();
+
   const [isAvailable, setIsAvailable] = useState(false);
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
 
   const userRole = localStorage.getItem('role') || 'guest';
-  const token = localStorage.getItem('token');
   const userId = localStorage.getItem('userId');
 
-  // ── toggleAvailability (Spring Boot shape) ──────────────────────────────────
-  // Spring: PUT /api/user/availability  body: { id: Long, available: Boolean }
+  // ── toggle availability — uses Axios instance (JWT auto-attached) ──────────
   const toggleAvailability = async (e) => {
-    e.preventDefault();
-    e.stopPropagation();
+    e?.preventDefault(); e?.stopPropagation();
     if (availabilityLoading || !userId) return;
 
     try {
       setAvailabilityLoading(true);
       const newStatus = !isAvailable;
-      setIsAvailable(newStatus); // Optimistic update
-
-      const res = await fetch(`${apiUrl}/api/user/availability`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ id: Number(userId), available: newStatus }),
-      });
-
-      if (!res.ok) {
-        throw new Error('Toggle failed');
-      }
-    } catch (err) {
-      setIsAvailable(prev => !prev); // Rollback on error
+      setIsAvailable(newStatus); // Optimistic
+      await api.put('/api/user/availability', { id: Number(userId), available: newStatus });
+    } catch {
+      setIsAvailable(prev => !prev); // Rollback
     } finally {
       setAvailabilityLoading(false);
     }
   };
 
   const handleLogout = () => {
-    localStorage.clear();
+    ['token', 'userId', 'role', 'userName'].forEach((key) => localStorage.removeItem(key));
     navigate('/auth');
   };
 
-
-  // --- DONOR VIEW ---
-  // NOTE: Nearby requests (GET /api/blood-requests/nearby) and accept donation
-  // (POST /api/donations/accept) are not yet implemented in Spring Boot (Phase 4).
-  // The toggle and stats panels are functional; the feed shows a placeholder.
-  const DonorView = () => (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.8, ease: "easeOut" }}
-      className="space-y-20"
-    >
-      <section className="text-center space-y-8 relative">
-        <motion.div
-          initial={{ scale: 0.9, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ delay: 0.2, duration: 1, ease: "easeOut" }}
-        >
-          <h1 className="text-6xl md:text-8xl font-display font-bold text-forest leading-[0.95] mb-4">
-            Find Someone to
-          </h1>
-          <h1 className="text-6xl md:text-8xl font-display font-bold text-crimson leading-[0.95] mb-2">
-            Save Today
-          </h1>
-          <div className="w-32 h-1.5 bg-gradient-to-r from-crimson via-terracotta to-sage mx-auto rounded-full mt-6 animate-pulse-slow"></div>
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.5, duration: 0.8 }}
-          className="flex justify-center gap-6 items-center flex-wrap pt-8"
-        >
-          <div className="organic-card text-center min-w-[200px] group hover:scale-105 transition-all duration-500">
-            <div className="mb-5 p-4 bg-gradient-to-br from-white to-stone-50 rounded-2xl shadow-sm inline-block">
-              <Activity className="text-crimson" size={28} />
-            </div>
-            <div className="text-5xl font-display font-bold text-forest mb-2">—</div>
-            <div className="text-[9px] font-body font-bold text-sage/60 uppercase tracking-[0.25em]">Lives Saved</div>
-            <div className="text-xs text-sage/50 mt-1">(Coming in Phase 4)</div>
-          </div>
-          <div className="organic-card group hover:scale-105 transition-all duration-500">
-            <div className="text-[9px] font-bold text-sage/60 uppercase tracking-[0.2em] mb-4 font-body">Availability</div>
-            <button
-              type="button"
-              onClick={(e) => toggleAvailability(e)}
-              disabled={availabilityLoading || !userId}
-              className={`w-16 h-9 rounded-full transition-all relative shadow-inner 
-                ${isAvailable ? 'bg-gradient-to-r from-sage to-emerald-400' : 'bg-stone-300'}
-                ${availabilityLoading ? 'opacity-60 cursor-not-allowed' : ''}`}
-            >
-              <div className={`absolute top-1 w-7 h-7 bg-cream rounded-full shadow-lg transition-all ${isAvailable ? 'left-8' : 'left-1'}`}>
-                <div className="w-full h-full rounded-full bg-gradient-to-br from-white to-stone-100"></div>
-              </div>
-            </button>
-            <span className={`text-[9px] font-bold mt-3 block font-body tracking-wider ${isAvailable ? 'text-sage' : 'text-stone-400'}`}>
-              {isAvailable ? 'READY TO HELP' : 'OFFLINE'}
-            </span>
-          </div>
-        </motion.div>
-      </section>
-
-      <section id="feed">
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.7, duration: 0.8 }}
-          className="flex justify-between items-end mb-10"
-        >
-          <div>
-            <h2 className="text-4xl font-display font-bold text-forest mb-2">Emergency Feed</h2>
-            <p className="text-xs font-body font-semibold text-sage/70 uppercase flex items-center gap-2 tracking-wider">
-              <MapPin size={14} className="text-terracotta" />
-              Real-time alerts coming in Phase 4
-            </p>
-          </div>
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ delay: 0.9, duration: 0.8 }}
-          className="text-center py-28 organic-card-empty"
-        >
-          <div className="relative inline-block mb-6">
-            <Droplets className="text-sage/20" size={72} />
-            <div className="absolute inset-0 blur-xl bg-sage/10 rounded-full"></div>
-          </div>
-          <p className="font-body font-semibold text-sage/60 italic text-lg">
-            Live donor feed will appear here once Phase 4 (WebSocket) is complete.
-          </p>
-          <p className="font-body text-sage/40 text-sm mt-2">
-            Use the toggle above to mark yourself as available in the meantime.
-          </p>
-        </motion.div>
-      </section>
-    </motion.div>
-  );
-
-
-  // --- HOSPITAL VIEW ---
-  // NOTE: GET /api/blood-requests/my-requests and accepted donors are not yet in Spring Boot.
-  // The "Create Emergency Alert" button navigates to BloodRequestForm which IS wired.
-  const HospitalView = () => (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.8 }}
-      className="space-y-16"
-    >
-      <section className="grid lg:grid-cols-3 gap-8">
-        <motion.div
-          initial={{ opacity: 0, x: -20 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ delay: 0.2, duration: 0.8 }}
-          className="lg:col-span-2 broadcast-card group"
-        >
-          <div className="relative z-10">
-            <h2 className="text-5xl font-display font-bold mb-4 text-cream">Broadcast Need</h2>
-            <p className="text-cream/80 mb-10 text-lg font-body font-medium max-w-md leading-relaxed">
-              Instantly notify all available donors within 5 km of your facility
-            </p>
-            <button onClick={() => navigate('/bloodForm')} className="cta-button group/btn">
-              <PlusCircle size={24} className="group-hover/btn:rotate-90 transition-transform duration-500" />
-              Create Emergency Alert
-            </button>
-          </div>
-          <div className="absolute -right-16 -bottom-16 opacity-20">
-            <Droplets size={350} className="text-cream rotate-12" />
-          </div>
-          <div className="absolute top-10 right-20 w-32 h-32 bg-cream/10 rounded-full blur-3xl animate-pulse-slow"></div>
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, x: 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ delay: 0.4, duration: 0.8 }}
-          className="organic-card text-center"
-        >
-          <div className="mb-5 p-4 bg-gradient-to-br from-white to-stone-50 rounded-2xl shadow-sm inline-block">
-            <Users className="text-sage" size={28} />
-          </div>
-          <div className="text-5xl font-display font-bold text-forest mb-2">—</div>
-          <div className="text-[9px] font-body font-bold text-sage/60 uppercase tracking-[0.25em]">Accepted Donors</div>
-          <div className="text-xs text-sage/40 mt-1">(Phase 4 feature)</div>
-        </motion.div>
-      </section>
-
-      <motion.section
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.6, duration: 0.8 }}
-        className="organic-card"
-      >
-        <h3 className="text-3xl font-display font-bold text-forest mb-6">My Blood Requests</h3>
-        <div className="text-center py-12 text-sage/60">
-          <Droplets className="text-sage/20 mx-auto mb-4" size={48} />
-          <p className="font-body font-semibold">Request history will be available in a future update.</p>
-          <p className="text-sm mt-2 text-sage/40">Your submitted requests are saved — create one above to get started!</p>
-        </div>
-      </motion.section>
-    </motion.div>
-  );
-
-
   return (
     <div className="app-container">
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@400;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap');
-
-        :root {
-          --cream: #FDF8F3;
-          --crimson: #C1403D;
-          --terracotta: #E07856;
-          --sage: #5A7A6B;
-          --forest: #2F4538;
-          --sand: #E8DDD0;
-        }
-
-        * { box-sizing: border-box; }
-
-        .app-container {
-          min-height: 100vh;
-          background: linear-gradient(135deg, #FDF8F3 0%, #F5EDE3 50%, #EDE3D8 100%);
-          position: relative;
-          overflow-x: hidden;
-          font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
-        }
-
-        .app-container::before {
-          content: '';
-          position: fixed;
-          top: -50%;
-          left: -50%;
-          width: 200%;
-          height: 200%;
-          background: 
-            radial-gradient(circle at 20% 30%, rgba(193, 64, 61, 0.08) 0%, transparent 50%),
-            radial-gradient(circle at 80% 70%, rgba(90, 122, 107, 0.08) 0%, transparent 50%);
-          animation: breathe 20s ease-in-out infinite;
-          z-index: 0;
-          pointer-events: none;
-        }
-
-        @keyframes breathe {
-          0%, 100% { transform: scale(1) rotate(0deg); }
-          50% { transform: scale(1.1) rotate(5deg); }
-        }
-
-        .font-display { font-family: 'Crimson Pro', serif; }
-        .font-body { font-family: 'Outfit', sans-serif; }
-        .text-forest { color: var(--forest); }
-        .text-crimson { color: var(--crimson); }
-        .text-sage { color: var(--sage); }
-        .text-terracotta { color: var(--terracotta); }
-        .text-cream { color: var(--cream); }
-
-        .organic-card {
-          background: rgba(255, 255, 255, 0.7);
-          backdrop-filter: blur(20px);
-          border-radius: 40px;
-          padding: 3rem;
-          border: 2px solid rgba(255, 255, 255, 0.8);
-          box-shadow: 0 20px 60px rgba(47, 69, 56, 0.08);
-          transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
-        }
-
-        .organic-card:hover {
-          transform: translateY(-5px);
-          box-shadow: 0 30px 80px rgba(47, 69, 56, 0.12);
-        }
-
-        .organic-card-empty {
-          background: rgba(255, 255, 255, 0.5);
-          backdrop-filter: blur(20px);
-          border-radius: 50px;
-          padding: 4rem;
-          border: 3px dashed rgba(90, 122, 107, 0.2);
-        }
-
-        .organic-button-small {
-          padding: 0.875rem;
-          background: rgba(255, 255, 255, 0.8);
-          color: var(--sage);
-          border-radius: 20px;
-          border: 2px solid rgba(90, 122, 107, 0.1);
-          box-shadow: 0 4px 15px rgba(90, 122, 107, 0.1);
-          transition: all 0.4s;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-        }
-
-        .organic-button-small:hover {
-          background: white;
-          color: var(--crimson);
-          transform: translateY(-2px);
-        }
-
-        .broadcast-card {
-          background: linear-gradient(135deg, var(--crimson) 0%, #A63634 100%);
-          border-radius: 45px;
-          padding: 3.5rem;
-          position: relative;
-          overflow: hidden;
-          box-shadow: 0 25px 70px rgba(193, 64, 61, 0.3);
-          transition: all 0.5s;
-        }
-
-        .broadcast-card:hover {
-          transform: translateY(-8px);
-          box-shadow: 0 35px 90px rgba(193, 64, 61, 0.4);
-        }
-
-        .cta-button {
-          background: var(--cream);
-          color: var(--crimson);
-          padding: 1.25rem 2.5rem;
-          border-radius: 25px;
-          font-weight: 800;
-          display: inline-flex;
-          align-items: center;
-          gap: 0.75rem;
-          box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
-          transition: all 0.4s;
-          border: none;
-          cursor: pointer;
-          text-transform: uppercase;
-        }
-
-        .cta-button:hover {
-          transform: translateY(-3px) scale(1.02);
-        }
-
-        .donor-card {
-          padding: 1.75rem;
-          background: rgba(255, 255, 255, 0.6);
-          backdrop-filter: blur(10px);
-          border-radius: 30px;
-          border: 2px solid rgba(255, 255, 255, 0.8);
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          text-align: center;
-          transition: all 0.4s;
-          box-shadow: 0 5px 20px rgba(47, 69, 56, 0.05);
-        }
-
-        .donor-card:hover {
-          background: white;
-          transform: translateY(-5px);
-          box-shadow: 0 15px 40px rgba(47, 69, 56, 0.12);
-        }
-
-        .blood-badge {
-          width: 4rem;
-          height: 4rem;
-          border-radius: 22px;
-          background: linear-gradient(135deg, rgba(193, 64, 61, 0.1), rgba(224, 120, 86, 0.1));
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-family: 'Crimson Pro', serif;
-          font-weight: 800;
-          font-size: 1.25rem;
-          color: var(--crimson);
-          border: 2px solid rgba(193, 64, 61, 0.2);
-          transition: all 0.3s;
-        }
-
-        .donor-card:hover .blood-badge {
-          background: linear-gradient(135deg, var(--crimson), var(--terracotta));
-          color: var(--cream);
-          border-color: transparent;
-        }
-
-        .hospital-request-card {
-          padding: 2rem;
-          background: rgba(255, 255, 255, 0.8);
-          backdrop-filter: blur(20px);
-          border-radius: 30px;
-          border: 2px solid rgba(255, 255, 255, 0.9);
-          box-shadow: 0 10px 30px rgba(47, 69, 56, 0.08);
-          transition: all 0.3s;
-        }
-
-        .hospital-request-card:hover {
-          transform: translateY(-3px);
-          box-shadow: 0 15px 40px rgba(47, 69, 56, 0.12);
-        }
-
-        .blood-badge-large {
-          width: 5rem;
-          height: 5rem;
-          border-radius: 25px;
-          background: linear-gradient(135deg, rgba(193, 64, 61, 0.15), rgba(224, 120, 86, 0.15));
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-family: 'Crimson Pro', serif;
-          font-weight: 800;
-          font-size: 1.75rem;
-          color: var(--crimson);
-          border: 3px solid rgba(193, 64, 61, 0.3);
-        }
-
-        .urgency-badge {
-          padding: 0.5rem 1rem;
-          border-radius: 15px;
-          font-size: 0.7rem;
-          font-weight: 800;
-          text-transform: uppercase;
-        }
-
-        .urgency-high {
-          background: linear-gradient(135deg, rgba(193, 64, 61, 0.15), rgba(193, 64, 61, 0.1));
-          color: var(--crimson);
-          border: 2px solid rgba(193, 64, 61, 0.2);
-        }
-
-        .urgency-medium {
-          background: linear-gradient(135deg, rgba(224, 120, 86, 0.15), rgba(224, 120, 86, 0.1));
-          color: var(--terracotta);
-          border: 2px solid rgba(224, 120, 86, 0.2);
-        }
-
-        .urgency-low {
-          background: linear-gradient(135deg, rgba(90, 122, 107, 0.15), rgba(90, 122, 107, 0.1));
-          color: var(--sage);
-          border: 2px solid rgba(90, 122, 107, 0.2);
-        }
-
-        .status-badge {
-          padding: 0.5rem 1.25rem;
-          border-radius: 15px;
-          font-size: 0.75rem;
-          font-weight: 800;
-          text-transform: uppercase;
-        }
-
-        .status-open {
-          background: linear-gradient(135deg, rgba(90, 122, 107, 0.15), rgba(90, 122, 107, 0.1));
-          color: var(--sage);
-          border: 2px solid rgba(90, 122, 107, 0.2);
-        }
-
-        .status-in_progress {
-          background: linear-gradient(135deg, rgba(224, 120, 86, 0.15), rgba(224, 120, 86, 0.1));
-          color: var(--terracotta);
-          border: 2px solid rgba(224, 120, 86, 0.2);
-        }
-
-        .status-completed {
-          background: linear-gradient(135deg, rgba(52, 211, 153, 0.15), rgba(52, 211, 153, 0.1));
-          color: #10b981;
-          border: 2px solid rgba(52, 211, 153, 0.2);
-        }
-
-        nav {
-          position: sticky;
-          top: 0;
-          z-index: 50;
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          padding: 1.5rem 2.5rem;
-          backdrop-filter: blur(30px);
-          background: rgba(253, 248, 243, 0.8);
-          border-bottom: 2px solid rgba(255, 255, 255, 0.5);
-          box-shadow: 0 5px 30px rgba(47, 69, 56, 0.05);
-        }
-
-        .logo-container {
-          display: flex;
-          align-items: center;
-          gap: 0.75rem;
-          cursor: pointer;
-          transition: transform 0.3s;
-        }
-
-        .logo-container:hover {
-          transform: translateY(-2px);
-        }
-
-        .logo-icon {
-          background: var(--crimson);
-          padding: 0.625rem;
-          border-radius: 18px;
-          transform: rotate(3deg);
-          box-shadow: 0 5px 20px rgba(193, 64, 61, 0.3);
-          transition: all 0.3s;
-        }
-
-        .logo-icon:hover {
-          transform: rotate(-3deg) scale(1.05);
-        }
-
-        .logo-text {
-          font-family: 'Crimson Pro', serif;
-          font-size: 1.75rem;
-          font-weight: 800;
-          color: var(--crimson);
-          text-transform: uppercase;
-        }
-
-        .nav-user {
-          display: flex;
-          align-items: center;
-          gap: 1rem;
-          padding-left: 1.5rem;
-          border-left: 2px solid rgba(90, 122, 107, 0.2);
-        }
-
-        .nav-user-name {
-          font-size: 0.9rem;
-          font-weight: 700;
-          color: var(--forest);
-        }
-
-        .nav-button {
-          padding: 0.875rem 1.25rem;
-          background: rgba(255, 255, 255, 0.9);
-          color: var(--sage);
-          border-radius: 18px;
-          border: 2px solid rgba(90, 122, 107, 0.1);
-          font-weight: 700;
-          transition: all 0.3s;
-          display: flex;
-          align-items: center;
-          cursor: pointer;
-        }
-
-        .nav-button:hover {
-          background: white;
-          color: var(--crimson);
-          transform: translateY(-2px);
-        }
-
-        .signin-button {
-          background: var(--forest);
-          color: var(--cream);
-          padding: 1rem 2rem;
-          border-radius: 20px;
-          font-weight: 800;
-          border: none;
-          cursor: pointer;
-          transition: all 0.3s;
-          text-transform: uppercase;
-        }
-
-        .signin-button:hover {
-          background: var(--crimson);
-          transform: translateY(-2px);
-        }
-
-        main {
-          max-width: 1400px;
-          margin: 0 auto;
-          padding: 3rem 2rem 8rem;
-          position: relative;
-          z-index: 1;
-        }
-
-        .blood-request-card {
-          background: rgba(255, 255, 255, 0.85);
-          backdrop-filter: blur(25px);
-          border-radius: 35px;
-          border: 2px solid rgba(255, 255, 255, 0.9);
-          box-shadow: 0 20px 60px rgba(47, 69, 56, 0.1);
-          overflow: hidden;
-          transition: all 0.5s;
-        }
-
-        .blood-request-card:hover {
-          transform: translateY(-8px);
-          box-shadow: 0 35px 80px rgba(47, 69, 56, 0.15);
-        }
-
-        .request-header {
-          padding: 2rem 2rem 1.5rem;
-          border-bottom: 2px solid rgba(90, 122, 107, 0.08);
-        }
-
-        .request-body {
-          padding: 2rem;
-        }
-
-        .request-footer {
-          padding: 1.5rem 2rem 2rem;
-          background: rgba(90, 122, 107, 0.02);
-        }
-
-        .hospital-info {
-          display: flex;
-          align-items: flex-start;
-          gap: 1rem;
-          margin-bottom: 1.5rem;
-        }
-
-        .hospital-avatar {
-          background: linear-gradient(135deg, var(--sage), var(--forest));
-          width: 3.5rem;
-          height: 3.5rem;
-          border-radius: 20px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          box-shadow: 0 8px 25px rgba(90, 122, 107, 0.25);
-        }
-
-        .hospital-details h3 {
-          font-family: 'Crimson Pro', serif;
-          font-size: 1.4rem;
-          font-weight: 800;
-          color: var(--forest);
-          margin: 0 0 0.25rem;
-        }
-
-        .request-meta {
-          display: flex;
-          align-items: center;
-          gap: 1rem;
-          flex-wrap: wrap;
-        }
-
-        .meta-item {
-          display: flex;
-          align-items: center;
-          gap: 0.4rem;
-          font-size: 0.75rem;
-          font-weight: 600;
-          color: var(--sage);
-          text-transform: uppercase;
-        }
-
-        .blood-requirement {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          padding: 2rem;
-          background: linear-gradient(135deg, rgba(193, 64, 61, 0.05), rgba(224, 120, 86, 0.05));
-          border-radius: 25px;
-          border: 2px solid rgba(193, 64, 61, 0.1);
-          margin-bottom: 1.5rem;
-        }
-
-        .blood-type-display {
-          display: flex;
-          align-items: center;
-          gap: 1.5rem;
-        }
-
-        .blood-icon-large {
-          background: linear-gradient(135deg, var(--crimson), var(--terracotta));
-          padding: 1.25rem;
-          border-radius: 22px;
-          box-shadow: 0 10px 30px rgba(193, 64, 61, 0.3);
-        }
-
-        .blood-type-text {
-          font-family: 'Crimson Pro', serif;
-          font-size: 3.5rem;
-          font-weight: 800;
-          color: var(--crimson);
-          line-height: 1;
-        }
-
-        .units-display {
-          text-align: right;
-        }
-
-        .units-label {
-          font-size: 0.7rem;
-          font-weight: 700;
-          color: var(--sage);
-          text-transform: uppercase;
-          margin-bottom: 0.5rem;
-        }
-
-        .units-value {
-          font-family: 'Crimson Pro', serif;
-          font-size: 2.5rem;
-          font-weight: 800;
-          color: var(--forest);
-          line-height: 1;
-        }
-
-        .description-section {
-          margin-bottom: 1.5rem;
-        }
-
-        .description-text {
-          font-size: 0.95rem;
-          line-height: 1.7;
-          color: var(--forest);
-          font-weight: 500;
-        }
-
-        .location-section {
-          display: flex;
-          align-items: flex-start;
-          gap: 1rem;
-          padding: 1.5rem;
-          background: rgba(90, 122, 107, 0.05);
-          border-radius: 20px;
-          margin-bottom: 1.5rem;
-        }
-
-        .location-icon {
-          background: rgba(224, 120, 86, 0.15);
-          padding: 0.75rem;
-          border-radius: 15px;
-          color: var(--terracotta);
-        }
-
-        .location-text {
-          font-size: 0.9rem;
-          color: var(--forest);
-          font-weight: 600;
-          line-height: 1.5;
-        }
-
-        .action-button {
-          width: 100%;
-          background: linear-gradient(135deg, var(--crimson), #A63634);
-          color: white;
-          padding: 1.25rem;
-          border-radius: 20px;
-          border: none;
-          font-weight: 800;
-          text-transform: uppercase;
-          cursor: pointer;
-          transition: all 0.3s;
-          box-shadow: 0 10px 30px rgba(193, 64, 61, 0.3);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 0.75rem;
-        }
-
-        .action-button:hover:not(:disabled) {
-          transform: translateY(-2px);
-          box-shadow: 0 15px 40px rgba(193, 64, 61, 0.4);
-        }
-
-        .action-button:disabled {
-          opacity: 0.5;
-          cursor: not-allowed;
-        }
-
-        @media (max-width: 768px) {
-          nav { padding: 1.25rem 1.5rem; }
-          main { padding: 2rem 1.5rem 6rem; }
-          .logo-text { font-size: 1.5rem; }
-          .nav-user-name { display: none; }
-        }
-      `}</style>
-
-      <nav className="flex items-center justify-between">
-        <div className="logo-container flex items-center gap-2" onClick={() => navigate('/')}>
+      <nav>
+        <button type="button" className="logo-container" onClick={() => navigate('/')}>
           <div className="logo-icon">
-            <Droplets className="text-cream" size={26} />
+            <Droplets className="text-cream" size={24} />
           </div>
           <span className="logo-text">Savify</span>
-        </div>
+        </button>
 
-        {/* <div className="flex items-center gap-6">
-          <button onClick={() => navigate("/dashboard")}>Dashboard</button>
-          <button onClick={() => navigate("/map")}>Map</button>
-          <button onClick={() => navigate("/chat")}>Chat</button>
-        </div> */}
-
-        <div className="flex items-center gap-6">
-          {userRole !== "guest" ? (
-            <div className="nav-user flex items-center gap-3">
-              <p className="nav-user-name">{localStorage.getItem("userName")}</p>
-              <button onClick={handleLogout} className="nav-button">
-                <LogOut size={22} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+          {userRole !== 'guest' ? (
+            <div className="nav-user">
+              <p className="nav-user-name">{localStorage.getItem('userName')}</p>
+              <button onClick={handleLogout} className="nav-button" title="Logout">
+                <LogOut size={20} />
               </button>
             </div>
           ) : (
@@ -812,49 +394,54 @@ const RescueBlood = () => {
       </nav>
 
       <main>
-        {userRole === "donor" && <DonorView />}
-        {userRole === "hospital" && <HospitalView />}
-        {userRole === "guest" && (
+        {userRole === 'donor' && (
+          <DonorView
+            isAvailable={isAvailable}
+            availabilityLoading={availabilityLoading}
+            onToggle={toggleAvailability}
+            userId={userId}
+          />
+        )}
+
+        {userRole === 'hospital' && <HospitalView navigate={navigate} />}
+
+        {userRole === 'guest' && (
           <motion.div
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 1 }}
-            className="text-center space-y-16 py-24"
+            transition={{ duration: 0.9 }}
+            style={{ textAlign: 'center', padding: '6rem 2rem' }}
           >
-            <div>
-              <motion.h1
-                initial={{ scale: 0.9, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ delay: 0.2, duration: 1 }}
-                className="text-7xl md:text-9xl font-display font-bold text-forest leading-[0.85] mb-6"
-              >
+            <motion.h1
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ delay: 0.2, duration: 1 }}
+              className="font-display"
+              style={{ margin: 0 }}
+            >
+              <span style={{ display: 'block', fontSize: 'clamp(3.5rem, 10vw, 7rem)', fontWeight: 800, color: 'var(--forest)', lineHeight: 0.9, marginBottom: '0.5rem' }}>
                 Kindness in
-              </motion.h1>
-              <motion.h1
-                initial={{ scale: 0.9, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ delay: 0.4, duration: 1 }}
-                className="text-7xl md:text-9xl font-display font-bold text-crimson leading-[0.85] mb-8"
-              >
+              </span>
+              <span style={{ display: 'block', fontSize: 'clamp(3.5rem, 10vw, 7rem)', fontWeight: 800, color: 'var(--crimson)', lineHeight: 0.9, marginBottom: '2.5rem' }}>
                 Every Drop
-              </motion.h1>
-            </div>
+              </span>
+            </motion.h1>
             <motion.button
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 1, duration: 0.8 }}
+              transition={{ delay: 0.9, duration: 0.8 }}
               onClick={() => navigate('/auth')}
               className="cta-button"
-              style={{ fontSize: '1.1rem', padding: '1.5rem 3rem' }}
+              style={{ fontSize: '1rem', padding: '1.35rem 2.75rem' }}
             >
+              <Heart size={20} />
               Start Saving Lives
             </motion.button>
           </motion.div>
         )}
       </main>
-
-      {/* DonationConfirmationModal removed — no backend endpoint yet */}
     </div>
   );
 };
+
 export default RescueBlood;

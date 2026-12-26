@@ -15,21 +15,6 @@ spring:
       ddl-auto: update
     show-sql: true
 
-  # SMTP Configuration (Mailtrap sandbox)
-  # To switch to Gmail for production:
-  #   host: smtp.gmail.com
-  mail:
-    host: sandbox.smtp.mailtrap.io
-    port: 587
-    username: ${MAIL_USERNAME}
-    password: ${MAIL_PASSWORD}
-    properties:
-      mail:
-        smtp:
-          auth: true
-          starttls:
-            enable: true
-
 jwt:
   expiration-ms: 86400000
   secret-key: ${JWT_SECRET_KEY}

@@ -15,7 +15,6 @@ To create the database index on location, this SQL code was used:
 2. **ABO/Rh Compatibility Matrix:** Automatically expands the requested blood types to all the medically compatible donor groups(e.g., an `AB+` request matches all 8 groups, while `O-` matches only `O-`) in [BloodRequestServiceImpl](https://github.com/devanshkant/Savify/blob/main/savify-backend/src/main/java/com/example/savify_backend/service/impl/BloodRequestServiceImpl.java).
 3. **Stateless JWT & Role-based Security:** Spring Security with `BCryptPasswordEncoder`, 24-hour JWT tokens (`jjwt`), and method-level `@PreAuthorize` guards separating `HOSPITAL` and `DONOR` endpoints.
 4. **Browser Geolocation & Optimistic UI:** The React frontend captures GPS coordinates on registration (with a fallback) and uses optimistic state updates with rollback when donors toggle their availability.
-5. **Mail to the compatible donors in the range:** All the medically compatible donors get a mail about the request. 
 # API Endpoints
 - `POST /api/auth/register`: Register a `DONOR` or `HOSPITAL` with their coordinates.
 - `POST /api/auth/login`: Authenticate and receive {jwt, id, role}.
@@ -28,7 +27,7 @@ To create the database index on location, this SQL code was used:
     CREATE EXTENSION postgis;
 ```
 2. **Environment Variables:** 
-- **savify-backend/.env:** `DATABASE_URL`, `DATABASE_PASSWORD`, `DATABASE_USERNAME`, `JWT_SECRET_KEY`(should be 32+ characters), `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`.
+- **savify-backend/.env:** `DATABASE_URL`, `DATABASE_PASSWORD`, `DATABASE_USERNAME`, `JWT_SECRET_KEY`(should be 32+ characters).
 - **savify-frontend/.env:** `VITE_API_URL`(e.g., http://localhost:8080).
 3. **Run the backend:** Navigate to savify-backend and run 
 ```bash   
