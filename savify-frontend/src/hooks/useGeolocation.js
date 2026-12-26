@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
 
 const readStoredCoords = () => {
-  const lat = Number(localStorage.getItem("userLat"));
-  const lng = Number(localStorage.getItem("userLng"));
-  return Number.isFinite(lat) && Number.isFinite(lng) && localStorage.getItem("userLat") !== null && localStorage.getItem("userLng") !== null
-    ? { lat, lng }
-    : null;
+  const rawLat = localStorage.getItem("userLat");
+  const rawLng = localStorage.getItem("userLng");
+
+  // not null and not empty strings
+  if (!rawLat || !rawLng) return null;
+
+  const lat = Number(rawLat);
+  const lng = Number(rawLng);
+  return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
 };
 
 export default function useGeolocation({ fallback } = {}) {
@@ -15,12 +19,9 @@ export default function useGeolocation({ fallback } = {}) {
 
   useEffect(() => {
     const resolveFallback = (message) => {
-      const stored = readStoredCoords();
-      const resolved = fallback || stored;
+      const resolved = readStoredCoords() || fallback;
       if (resolved) {
         setCoords(resolved);
-        localStorage.setItem("userLat", resolved.lat);
-        localStorage.setItem("userLng", resolved.lng);
       } else {
         setError(message);
       }
@@ -41,6 +42,11 @@ export default function useGeolocation({ fallback } = {}) {
         setLoading(false);
       },
       () => resolveFallback("Unable to access your location."),
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 0,
+      }
     );
   }, [fallback?.lat, fallback?.lng]);
 
