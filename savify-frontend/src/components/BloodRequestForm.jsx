@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Droplets, MapPin, AlertCircle, Loader2, Send, Info,
   Activity, Clock, ChevronLeft, Zap, Shield, Users
@@ -11,8 +11,10 @@ import useGeolocation from "../hooks/useGeolocation";
 import '../styles/bloodRequestForm.css'
 const URGENCY_TO_ENUM = { low: 'LOW', medium: 'MEDIUM', high: 'HIGH' };
 
-const BloodRequestForm = ({ onSuccess }) => {
+const BloodRequestForm = () => {
   const navigate = useNavigate();
+  const navigationTimerRef = useRef(null);
+  useEffect(() => () => clearTimeout(navigationTimerRef.current), []);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -77,12 +79,11 @@ const BloodRequestForm = ({ onSuccess }) => {
     };
 
     try {
-      const { data } = await api.post('/api/blood-requests/create', payload);
+      await api.post('/api/blood-requests/create', payload);
 
       // Spring Boot returns 201 Created on success, no {success: true} wrapper
       {
         setSuccess(true);
-        if (onSuccess) onSuccess(data);
 
         // Reset form
         setRequestData(prev => ({
@@ -93,7 +94,7 @@ const BloodRequestForm = ({ onSuccess }) => {
           urgency: 'medium',
         }));
 
-        setTimeout(() => navigate('/'), 2000);
+        navigationTimerRef.current = setTimeout(() => navigate('/'), 2000);
       }
     } catch (err) {
       if (err.response?.status === 403) {
@@ -213,9 +214,10 @@ const BloodRequestForm = ({ onSuccess }) => {
               <form onSubmit={handleSubmit}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem', marginBottom: '2rem' }}>
                   <div className="input-group">
-                    <label className="input-label">Blood Group</label>
+                    <label className="input-label" htmlFor="request-blood-group">Blood Group</label>
                     <div className="select-wrapper">
-                      <select 
+                      <select
+                        id="request-blood-group"
                         name="bloodGroup" 
                         required 
                         value={requestData.bloodGroup} 
@@ -235,8 +237,9 @@ const BloodRequestForm = ({ onSuccess }) => {
                   </div>
 
                   <div className="input-group">
-                    <label className="input-label">Units (ml)</label>
-                    <input 
+                    <label className="input-label" htmlFor="request-units">Units (ml)</label>
+                    <input
+                      id="request-units"
                       type="number" 
                       name="units" 
                       required 
@@ -250,8 +253,8 @@ const BloodRequestForm = ({ onSuccess }) => {
                 </div>
 
                 <div className="input-group">
-                  <label className="input-label">Urgency Level</label>
-                  <div className="urgency-selector">
+                  <label className="input-label" id="request-urgency-label">Urgency Level</label>
+                  <div className="urgency-selector" role="group" aria-labelledby="request-urgency-label">
                     {["low", "medium", "high"].map((level) => (
                       <button
                         key={level}
@@ -266,10 +269,11 @@ const BloodRequestForm = ({ onSuccess }) => {
                 </div>
 
                 <div className="input-group">
-                  <label className="input-label">Ward / Department Details</label>
+                  <label className="input-label" htmlFor="request-address">Ward / Department Details</label>
                   <div className="location-input-wrapper">
                     <MapPin className="location-icon" size={22} />
-                    <input 
+                    <input
+                      id="request-address"
                       name="address" 
                       required 
                       placeholder="e.g. ICU, Wing B, Room 402" 
@@ -282,7 +286,8 @@ const BloodRequestForm = ({ onSuccess }) => {
 
                <AnimatePresence mode="wait">
                   {error && (
-                    <motion.div 
+                    <motion.div
+                      key="error"
                       initial={{ opacity: 0, y: -10 }} 
                       animate={{ opacity: 1, y: 0 }} 
                       exit={{ opacity: 0, y: -10 }}
@@ -295,7 +300,8 @@ const BloodRequestForm = ({ onSuccess }) => {
 
                   
                   {success && (
-                    <motion.div 
+                    <motion.div
+                      key="success"
                       initial={{ opacity: 0, y: -10 }} 
                       animate={{ opacity: 1, y: 0 }} 
                       exit={{ opacity: 0, y: -10 }}
@@ -306,8 +312,6 @@ const BloodRequestForm = ({ onSuccess }) => {
                     </motion.div>
                   )}
                 </AnimatePresence>
-
-                {/* REMOVED THE DUPLICATE WARNING CODE HERE */}
 
                 <button 
                   disabled={loading || locationLoading} 

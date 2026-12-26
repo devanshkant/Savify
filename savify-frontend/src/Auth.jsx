@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Heart,
   Droplets,
@@ -20,6 +20,9 @@ import useGeolocation from "./hooks/useGeolocation";
 import './styles/auth.css';
 import LocationPicker from "./components/LocationPicker";
 const SavifyAuth = () => {
+  const navigationTimerRef = useRef(null);
+
+  useEffect(() => () => clearTimeout(navigationTimerRef.current), []);
 
   const [isLogin, setIsLogin] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
@@ -45,7 +48,7 @@ const SavifyAuth = () => {
   }, [coords]);
 
   const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
   };
 
   const handleSubmit = async (e) => {
@@ -96,7 +99,7 @@ const SavifyAuth = () => {
         localStorage.setItem("userLng", formData.lng || "");
 
         setMessage({ type: "success", text: "Login successful! Redirecting..." });
-        setTimeout(() => navigate("/"), 800);
+        navigationTimerRef.current = setTimeout(() => navigate("/"), 800);
       } else {
         // Registration: Spring returns the saved User entity (201 Created)
         localStorage.setItem("userLat", formData.lat);
@@ -206,10 +209,11 @@ const SavifyAuth = () => {
 
                 {/* Name Input */}
                 <div className="input-group">
-                  <label className="input-label">Name</label>
+                  <label className="input-label" htmlFor="auth-name">Name</label>
                   <div className="input-wrapper">
                     <User className="input-icon" size={20} />
-                    <input 
+                    <input
+                      id="auth-name"
                       name="name" 
                       required 
                       value={formData.name} 
@@ -222,10 +226,11 @@ const SavifyAuth = () => {
 
                 {/* Phone Input */}
                 <div className="input-group">
-                  <label className="input-label">Phone</label>
+                  <label className="input-label" htmlFor="auth-phone">Phone</label>
                   <div className="input-wrapper">
                     <Phone className="input-icon" size={20} />
-                    <input 
+                    <input
+                      id="auth-phone"
                       name="phone" 
                       required 
                       value={formData.phone} 
@@ -239,8 +244,9 @@ const SavifyAuth = () => {
                 {/* Blood Group Select (Donor Only) */}
                 {userType === "donor" && (
                   <div className="input-group">
-                    <label className="input-label">Blood Type</label>
-                    <select 
+                    <label className="input-label" htmlFor="auth-blood-group">Blood Type</label>
+                    <select
+                      id="auth-blood-group"
                       name="bloodGroup" 
                       required 
                       value={formData.bloodGroup} 
@@ -258,10 +264,11 @@ const SavifyAuth = () => {
 
                 {/* City Input */}
                 <div className="input-group">
-                  <label className="input-label">City</label>
+                  <label className="input-label" htmlFor="auth-city">City</label>
                   <div className="input-wrapper">
                     <MapPin className="input-icon" size={20} />
-                    <input 
+                    <input
+                      id="auth-city"
                       name="city" 
                       required 
                       value={formData.city} 
@@ -273,8 +280,9 @@ const SavifyAuth = () => {
                 </div>
                 {/* Map Location Picker */}
                 <div className="input-group">
-                  <label className="input-label">Exact Location</label>
+                  <label className="input-label" htmlFor="auth-location-picker">Exact Location</label>
                   <LocationPicker
+                    id="auth-location-picker"
                     lat={formData.lat}
                     lng={formData.lng}
                     onChange={({ lat, lng }) =>
@@ -287,10 +295,11 @@ const SavifyAuth = () => {
 
             {/* Email Input */}
             <div className="input-group">
-              <label className="input-label">Email</label>
+              <label className="input-label" htmlFor="auth-email">Email</label>
               <div className="input-wrapper">
                 <Mail className="input-icon" size={20} />
-                <input 
+                <input
+                  id="auth-email"
                   name="email" 
                   required 
                   value={formData.email} 
@@ -304,10 +313,11 @@ const SavifyAuth = () => {
 
             {/* Password Input */}
             <div className="input-group">
-              <label className="input-label">Password</label>
+              <label className="input-label" htmlFor="auth-password">Password</label>
               <div className="input-wrapper">
                 <Lock className="input-icon" size={20} />
-                <input 
+                <input
+                  id="auth-password"
                   name="password" 
                   required 
                   value={formData.password} 
@@ -352,7 +362,8 @@ const SavifyAuth = () => {
         {/* Footer Toggle */}
         <p className="footer-text">
           {isLogin ? "New here?" : "Member already?"}
-          <button 
+          <button
+            type="button"
             onClick={() => setIsLogin(!isLogin)} 
             className="footer-link"
           >

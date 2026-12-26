@@ -1,3 +1,33 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import url('https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@400;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap');
+
+:root {
+--cream: #FDF8F3;
+--crimson: #C1403D;
+--terracotta: #E07856;
+--sage: #5A7A6B;
+--forest: #2F4538;
+--sand: #E8DDD0;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+.text-white { color: #ffffff; }
+.text-purple-600 { color: #9333ea; }
+.text-forest { color: var(--forest); }
+.text-crimson { color: var(--crimson); }
+.text-sage { color: var(--sage); }
+.text-terracotta { color: var(--terracotta); }
+.text-cream { color: var(--cream); }
+
+.animate-spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
